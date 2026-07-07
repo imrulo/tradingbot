@@ -13,6 +13,7 @@ from loguru import logger
 
 from data.market_data import DEFAULT_TICKERS, fetch_premarket_quotes
 from scanner.config import PremarketScannerConfig, load_premarket_scanner_config
+from scanner.results import print_scan_summary
 from scanner.strategy import apply_basic_strategy_filters, get_strategy_rules
 
 
@@ -107,11 +108,13 @@ def run_premarket_scan(
     config: PremarketScannerConfig | None = None,
     *,
     output_dir: Path | None = None,
+    quiet: bool = False,
 ) -> PremarketScanResult:
     """
     Run the premarket scanner end-to-end.
 
     Returns the filtered DataFrame, saved JSON path, and run counters.
+    Prints a formatted summary unless ``quiet=True``.
     """
     scanner_config = config or load_premarket_scanner_config()
     symbols = tickers or DEFAULT_TICKERS
@@ -148,7 +151,7 @@ def run_premarket_scan(
         strategy_rules=strategy_rules,
         output_dir=output_dir,
     )
-    return PremarketScanResult(
+    scan_result = PremarketScanResult(
         results=results,
         output_path=output_path,
         analyzed_count=analyzed_count,
@@ -156,48 +159,11 @@ def run_premarket_scan(
         strategy_passed_count=strategy_passed_count,
     )
 
+    if not quiet:
+        print_scan_summary(scan_result)
 
-def _print_scan_summary(
-    results: pd.DataFrame,
-    analyzed_count: int,
-    gap_passed_count: int,
-    strategy_passed_count: int,
-    output_path: Path,
-) -> None:
-    """Render a concise CLI summary for manual runs."""
-    separator = "=" * 60
-
-    print(separator)
-    print("PREMARKET SCANNER SUMMARY")
-    print(separator)
-    print(f"Tickers analyzed      : {analyzed_count}")
-    print(f"Passed gap filters    : {gap_passed_count}")
-    print(f"Passed strategy filters: {strategy_passed_count}")
-    print(f"Saved to              : {output_path}")
-    print(separator)
-
-    if results.empty:
-        print("No tickers matched the current filters.")
-        return
-
-    top_by_gap = results.sort_values("gap_pct", key=abs, ascending=False).head(5)
-    print("Top 5 by gap:")
-    for _, row in top_by_gap.iterrows():
-        direction = "+" if row["gap_pct"] >= 0 else ""
-        print(
-            f"  {row['ticker']:<6} gap={direction}{row['gap_pct']:.2f}%  "
-            f"price=${row['price']:.2f}  volume={int(row['volume']):,}"
-        )
-    print(separator)
+    return scan_result
 
 
 if __name__ == "__main__":
-    scanner_config = load_premarket_scanner_config()
-    scan_run = run_premarket_scan(config=scanner_config)
-    _print_scan_summary(
-        scan_run.results,
-        scan_run.analyzed_count,
-        scan_run.gap_passed_count,
-        scan_run.strategy_passed_count,
-        scan_run.output_path,
-    )
+    run_premarket_scan()
