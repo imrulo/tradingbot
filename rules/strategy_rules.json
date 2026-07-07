@@ -4,5 +4,10 @@
     "min_volume": 50000,
     "min_price": 3.0,
     "max_results": 50
+  },
+  "strategy_filters": {
+    "require_above_sma20": true,
+    "require_above_sma50": false,
+    "min_relative_volume": 1.5
   }
 }

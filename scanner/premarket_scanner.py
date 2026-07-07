@@ -13,6 +13,7 @@ from loguru import logger
 
 from data.market_data import DEFAULT_TICKERS, fetch_premarket_quotes
 from scanner.config import PremarketScannerConfig, load_premarket_scanner_config
+from scanner.strategy import apply_basic_strategy_filters, get_strategy_rules
 
 
 @dataclass(frozen=True)
@@ -22,7 +23,13 @@ class PremarketScanResult:
     results: pd.DataFrame
     output_path: Path
     analyzed_count: int
-    passed_count: int
+    gap_passed_count: int
+    strategy_passed_count: int
+
+    @property
+    def passed_count(self) -> int:
+        """Backward-compatible alias for the final filtered result count."""
+        return self.strategy_passed_count
 
 SCANS_DIR = Path(__file__).resolve().parent.parent / "data" / "scans"
 
@@ -58,6 +65,8 @@ def save_scan_results(
     *,
     config: PremarketScannerConfig,
     analyzed_count: int,
+    gap_passed_count: int,
+    strategy_rules: dict[str, Any],
     output_dir: Path | None = None,
     timestamp: datetime | None = None,
 ) -> Path:
@@ -76,10 +85,12 @@ def save_scan_results(
             "min_volume": config.min_volume,
             "min_price": config.min_price,
             "max_results": config.max_results,
+            "strategy_filters": strategy_rules,
         },
         "summary": {
             "analyzed": analyzed_count,
-            "passed": len(results),
+            "gap_passed": gap_passed_count,
+            "strategy_passed": len(results),
         },
         "results": results.to_dict(orient="records"),
     }
@@ -115,40 +126,54 @@ def run_premarket_scan(
 
     quotes = fetch_premarket_quotes(symbols)
     analyzed_count = len(quotes)
-    results = filter_scan_results(quotes, scanner_config)
-    passed_count = len(results)
+    gap_results = filter_scan_results(quotes, scanner_config)
+    gap_passed_count = len(gap_results)
+
+    strategy_rules = get_strategy_rules()
+    results = apply_basic_strategy_filters(gap_results, strategy_rules)
+    strategy_passed_count = len(results)
 
     logger.info(
-        "Premarket scan complete | analyzed={} | passed_filters={}",
+        "Premarket scan complete | analyzed={} | gap_passed={} | strategy_passed={}",
         analyzed_count,
-        passed_count,
+        gap_passed_count,
+        strategy_passed_count,
     )
 
     output_path = save_scan_results(
         results,
         config=scanner_config,
         analyzed_count=analyzed_count,
+        gap_passed_count=gap_passed_count,
+        strategy_rules=strategy_rules,
         output_dir=output_dir,
     )
     return PremarketScanResult(
         results=results,
         output_path=output_path,
         analyzed_count=analyzed_count,
-        passed_count=passed_count,
+        gap_passed_count=gap_passed_count,
+        strategy_passed_count=strategy_passed_count,
     )
 
 
-def _print_scan_summary(results: pd.DataFrame, analyzed_count: int, output_path: Path) -> None:
+def _print_scan_summary(
+    results: pd.DataFrame,
+    analyzed_count: int,
+    gap_passed_count: int,
+    strategy_passed_count: int,
+    output_path: Path,
+) -> None:
     """Render a concise CLI summary for manual runs."""
-    passed_count = len(results)
     separator = "=" * 60
 
     print(separator)
     print("PREMARKET SCANNER SUMMARY")
     print(separator)
-    print(f"Tickers analyzed : {analyzed_count}")
-    print(f"Passed filters   : {passed_count}")
-    print(f"Saved to         : {output_path}")
+    print(f"Tickers analyzed      : {analyzed_count}")
+    print(f"Passed gap filters    : {gap_passed_count}")
+    print(f"Passed strategy filters: {strategy_passed_count}")
+    print(f"Saved to              : {output_path}")
     print(separator)
 
     if results.empty:
@@ -172,5 +197,7 @@ if __name__ == "__main__":
     _print_scan_summary(
         scan_run.results,
         scan_run.analyzed_count,
+        scan_run.gap_passed_count,
+        scan_run.strategy_passed_count,
         scan_run.output_path,
     )
