@@ -1,0 +1,8 @@
+{
+  "premarket_scanner": {
+    "min_gap": 5.0,
+    "min_volume": 50000,
+    "min_price": 3.0,
+    "max_results": 50
+  }
+}
