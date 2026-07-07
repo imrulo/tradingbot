@@ -1,0 +1,16 @@
+# Core data & numerical stack
+pandas>=2.0.0
+numpy>=1.24.0
+
+# Market data
+yfinance>=0.2.0
+
+# Technical analysis indicators
+pandas_ta>=0.3.14b0
+
+# Configuration & validation
+pydantic>=2.0.0
+python-dotenv>=1.0.0
+
+# Logging
+loguru>=0.7.0
